@@ -1,0 +1,16 @@
+name: PR Template Picker
+description: Let people pick one of several pull request templates from a comment on the pull request.
+author: genetta-inc
+branding:
+  icon: check-square
+  color: blue
+inputs:
+  github-token:
+    description: Token used to read templates, comment, and update the pull request description. Use the default or a GitHub App token, not a personal access token.
+    default: ${{ github.token }}
+  footer:
+    description: Show a one-line link to this action under the list. Set to "false" to hide it.
+    default: 'true'
+runs:
+  using: node24
+  main: index.js
