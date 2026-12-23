@@ -8,7 +8,7 @@ GitHub lets you store several templates in `.github/PULL_REQUEST_TEMPLATE/`, but
 2. The action comments with a checkbox for each template.
 3. They tick a box, or comment `/template bug`, and the template goes into the description.
 
-Anything already written in the description is kept below the template.
+Anything already written in the description is kept below the template. YAML front matter in a template (`name:`, `labels:`) is left out.
 
 ## Setup
 

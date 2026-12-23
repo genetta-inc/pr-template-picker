@@ -268,3 +268,26 @@ test('newlyTicked reports only the box that changed', () => {
 test('applyTemplate treats a body with only whitespace as empty', () => {
   assert.equal(applyTemplate(' \r\n', BUG, [BUG, FEATURE]), BUG);
 });
+
+test('leaves YAML front matter out of the description, even when the template has nothing else', async () => {
+  const front = "---\nname: Bug\nlabels: 'bug'\n---\n";
+  const g = github({
+    files: {
+      '.github/PULL_REQUEST_TEMPLATE/blank.md': '---\nname: Blank\n---\n',
+      '.github/PULL_REQUEST_TEMPLATE/bug.md': front + BUG,
+      '.github/PULL_REQUEST_TEMPLATE/rule.md': '---\n\nText between rules\n\n---\nEnd\n',
+    },
+    body: 'My notes',
+  });
+  await g.open();
+  await g.tick('bug');
+  assert.ok(g.state.body.startsWith('## Bug'));
+  await g.tick('blank');
+  assert.equal(g.state.body, 'My notes');
+  await g.tick('rule');
+  assert.ok(g.state.body.startsWith('---\n\nText between rules'));
+  // Opened with ?template=bug.md: GitHub puts the raw file, front matter included, in the description.
+  g.state.body = front + BUG;
+  await g.tick('blank');
+  assert.equal(g.state.body, '');
+});

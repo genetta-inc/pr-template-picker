@@ -10,6 +10,13 @@ const TRUSTED = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 const norm = (s) => (s || '').replace(/\r\n?/g, '\n').trim();
 const isTemplateFile = (e) => e.type === 'file' && /\.(md|txt)$/i.test(e.name);
 const stem = (name) => name.replace(/\.[^.]+$/, '');
+// GitHub does not strip front matter from pull request templates, so do it here.
+function stripFrontMatter(text) {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  if (lines[0].trimEnd() !== '---' || !/^[\w-]+:/.test(lines[1] || '')) return text;
+  const end = lines.findIndex((l, i) => i > 0 && l.trimEnd() === '---');
+  return end < 0 ? text : lines.slice(end + 1).join('\n').replace(/^\n+/, '');
+}
 const headings = (s) => norm(s).split('\n').filter((l) => /^#{1,6}\s+\S/.test(l)).map((l) => l.trim());
 
 function hasAllHeadings(body, template) {
@@ -26,6 +33,7 @@ function applyTemplate(body, template, known) {
   const top = at < 0 ? text : text.slice(0, at);
   const kept = at < 0 ? '' : text.slice(at + SEPARATOR.length).trim();
   const original = [untouched(top) ? '' : top.trim(), kept].filter(Boolean).join('\n\n');
+  if (!norm(template)) return original;
   return original ? `${template.trimEnd()}\n\n${SEPARATOR}\n\n${original}` : template;
 }
 
@@ -122,8 +130,11 @@ async function loadTemplates(api) {
   for (const c of choices) {
     const clash = choices.some((o) => o !== c && stem(o.name).toLowerCase() === stem(c.name).toLowerCase());
     c.label = clash ? c.name : stem(c.name);
-    c.text = await api.read(c.path);
   }
+  await Promise.all(choices.map(async (c) => {
+    c.raw = await api.read(c.path);
+    c.text = stripFrontMatter(c.raw);
+  }));
   return { choices, defaults: await Promise.all(defaults.map(api.read)) };
 }
 
@@ -133,7 +144,7 @@ async function choose(api, number, template, { choices, defaults }, footer) {
   const current = list && (list.body.match(/<!-- selected:(\S+) -->/) || [])[1];
   const again = current === encodeURIComponent(template.name) && hasAllHeadings(pull.body, template.text);
   if (!again) {
-    const next = applyTemplate(pull.body, template.text, [...choices.map((c) => c.text), ...defaults]);
+    const next = applyTemplate(pull.body, template.text, [...choices.flatMap((c) => [c.text, c.raw]), ...defaults]);
     if (next !== pull.body) await api.setBody(number, next);
   }
   if (list) {
