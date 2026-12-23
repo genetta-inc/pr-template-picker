@@ -6,7 +6,7 @@ branding:
   color: blue
 inputs:
   github-token:
-    description: Token used to read templates, comment, and update the pull request description.
+    description: Token used to read templates, comment, and update the pull request description. Use the default or a GitHub App token, not a personal access token.
     default: ${{ github.token }}
   footer:
     description: Show a one-line link to this action under the list. Set to "false" to hide it.

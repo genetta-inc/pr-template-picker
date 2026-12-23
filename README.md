@@ -2,11 +2,11 @@
 
 Use multiple pull request templates on GitHub and choose one from a comment, with no `?template=` URLs to remember.
 
-GitHub lets you store several templates in `.github/PULL_REQUEST_TEMPLATE/`, but gives you no menu to pick one when you open a pull request. This action adds one:
+GitHub lets you store several templates in `.github/PULL_REQUEST_TEMPLATE/`, but gives you no menu to pick one when you open a pull request. (Its built-in `/template` slash command only inserts a template into the box you are typing in.) This action adds one:
 
 1. Someone opens a pull request.
 2. The action comments with a checkbox for each template.
-3. They tick a box, or comment `/template bug`, and the template goes into the description.
+3. They tick a box, or comment `/pr-template bug`, and the template goes into the description.
 
 Anything already written in the description is kept below the template. YAML front matter in a template (`name:`, `labels:`) is left out.
 
@@ -47,7 +47,7 @@ That is all. There is nothing to install and no account to create.
 
 ## Who can choose
 
-| | Tick a box | Comment `/template <name>` |
+| | Tick a box | Comment `/pr-template <name>` |
 |---|---|---|
 | Owners, members, collaborators | Yes, with write access | Yes |
 | The pull request author, including from a fork | Only with write access | Yes |
@@ -61,16 +61,17 @@ GitHub only lets people with write access tick boxes in a bot's comment, so auth
 |---|---|
 | Empty, or an untouched template | Replaced with the chosen template |
 | Has your own text | Template on top, your text kept below |
+| You pick the current template again | Nothing changes |
 | You pick another template before editing | Only the template part changes |
 | You pick another template after editing | New template on top, everything you wrote kept below |
 
-The list is not posted when there are fewer than two templates, when a bot opened the pull request, or when the description already contains all the headings of one of the templates (for example, opened with `?template=bug.md`).
+The list is not posted when there are fewer than two templates, when a bot opened the pull request, or when the description already is one of the templates or contains all of its headings (for example, opened with `?template=bug.md`).
 
 ## Inputs
 
 | Input | Default | |
 |---|---|---|
-| `github-token` | `${{ github.token }}` | Token used to read templates, comment, and edit the description |
+| `github-token` | `${{ github.token }}` | Token used to read templates, comment, and edit the description. Use the default or a GitHub App token; with a personal access token, ticking a box does nothing |
 | `footer` | `true` | Set to `false` to hide the one-line link under the list |
 
 ## Is `pull_request_target` safe here?

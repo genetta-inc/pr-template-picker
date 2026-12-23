@@ -25,6 +25,12 @@ function hasAllHeadings(body, template) {
   return want.length > 0 && want.every((h) => have.has(h));
 }
 
+// True when the description is one of these templates, filled in or not.
+function usesTemplate(body, templates) {
+  return norm(body) !== '' && templates.some((t) =>
+    hasAllHeadings(body, t.text) || [t.text, t.raw].some((s) => norm(s) === norm(body)));
+}
+
 // Returns the new description. Text a person wrote is always kept, below SEPARATOR.
 function applyTemplate(body, template, known) {
   const untouched = (s) => norm(s) === '' || known.some((k) => norm(k) === norm(s));
@@ -46,7 +52,7 @@ function renderList(templates, selected, footer) {
     '',
     ...lines,
     '',
-    'Tick a box, or comment `/template <name>`. Anything already written in the description is kept.',
+    'Tick a box, or comment `/pr-template <name>`. Anything already written in the description is kept.',
   ];
   if (footer) out.push('', `<sub>Added by [PR Template Picker](${HOME})</sub>`);
   return out.join('\n');
@@ -142,7 +148,9 @@ async function choose(api, number, template, { choices, defaults }, footer) {
   const list = await api.findList(number);
   const pull = await api.pull(number);
   const current = list && (list.body.match(/<!-- selected:(\S+) -->/) || [])[1];
-  const again = current === encodeURIComponent(template.name) && hasAllHeadings(pull.body, template.text);
+  // Without a list (opened with ?template=), the description itself tells which template is in use.
+  const again = norm(pull.body) !== '' &&
+    (list ? current === encodeURIComponent(template.name) : usesTemplate(pull.body, [template]));
   if (!again) {
     const next = applyTemplate(pull.body, template.text, [...choices.flatMap((c) => [c.text, c.raw]), ...defaults]);
     if (next !== pull.body) await api.setBody(number, next);
@@ -163,7 +171,7 @@ async function run({ eventName, payload, repo, token, apiUrl, footer, fetch, log
     const templates = await loadTemplates(api);
     if (templates.choices.length < 2) return log('Fewer than two templates found, skipping.');
     const isDefault = templates.defaults.some((d) => norm(d) === norm(pr.body));
-    if (!isDefault && templates.choices.some((t) => hasAllHeadings(pr.body, t.text))) {
+    if (!isDefault && usesTemplate(pr.body, templates.choices)) {
       return log('The description already uses a template, skipping.');
     }
     if (await api.findList(pr.number)) return log('The list is already there.');
@@ -186,7 +194,8 @@ async function run({ eventName, payload, repo, token, apiUrl, footer, fetch, log
   }
 
   if (payload.action === 'created') {
-    const m = (comment.body || '').match(/^\/template[ \t]+([^\r\n]+?)\s*$/);
+    // Not `/template`: GitHub has a built-in slash command with that name.
+    const m = (comment.body || '').match(/^\/pr-template[ \t]+([^\r\n]+?)[ \t]*(?:\r?\n|$)/);
     if (!m || comment.user.type === 'Bot') return log('No command.');
     const allowed = comment.user.login === issue.user.login || TRUSTED.includes(comment.author_association);
     if (!allowed) return log('Only the author or a collaborator can choose a template.');

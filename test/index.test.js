@@ -203,26 +203,26 @@ test('choosing the current template again changes nothing', async () => {
   await g.tick('bug');
   g.state.body = '## Bug\nfilled\n\n## Steps\n1. click';
   const before = g.state.body;
-  await g.command('/template bug');
+  await g.command('/pr-template bug');
   assert.equal(g.state.body, before);
 });
 
-test('/template works for the PR author and for maintainers', async () => {
+test('/pr-template works for the PR author and for maintainers', async () => {
   for (const who of [{ login: 'alice' }, { login: 'm', association: 'MEMBER' }, { login: 'o', association: 'OWNER' }, { login: 'c', association: 'COLLABORATOR' }]) {
     const g = github();
     await g.open();
-    await g.command('/template Bug.md', who);
+    await g.command('/pr-template Bug.md', who);
     assert.equal(g.state.body, BUG, who.login);
     assert.match(ticked(g.state)[0], /\*\*bug\*\*/);
   }
 });
 
-test('/template from anyone else, or with an unknown name, leaves the body alone', async () => {
+test('/pr-template from anyone else, or with an unknown name, leaves the body alone', async () => {
   const g = github({ body: 'mine' });
-  await g.command('/template bug', { login: 'mallory', association: 'CONTRIBUTOR' });
-  await g.command('/template bug', { login: 'x[bot]', type: 'Bot', association: 'MEMBER' });
-  await g.command('/template nope');
-  await g.command('please use /template bug');
+  await g.command('/pr-template bug', { login: 'mallory', association: 'CONTRIBUTOR' });
+  await g.command('/pr-template bug', { login: 'x[bot]', type: 'Bot', association: 'MEMBER' });
+  await g.command('/pr-template nope');
+  await g.command('please use /pr-template bug');
   assert.equal(g.state.body, 'mine');
   assert.ok(!g.state.calls.some((c) => c.method === 'PATCH'));
 });
@@ -236,7 +236,7 @@ test('ignores a look-alike list written by a person, and comments on plain issue
   await run({
     eventName: 'issue_comment', repo: REPO, token: 't', apiUrl: 'https://api.test', footer: true, log: () => {},
     fetch: async () => { throw new Error('must not call the API'); },
-    payload: { action: 'created', issue: { number: 1, user: { login: 'alice' } }, comment: { body: '/template bug', user: { login: 'alice', type: 'User' } } },
+    payload: { action: 'created', issue: { number: 1, user: { login: 'alice' } }, comment: { body: '/pr-template bug', user: { login: 'alice', type: 'User' } } },
   });
   assert.equal(g.state.calls.length, before);
 });
@@ -290,4 +290,48 @@ test('leaves YAML front matter out of the description, even when the template ha
   g.state.body = front + BUG;
   await g.tick('blank');
   assert.equal(g.state.body, '');
+});
+
+const PLAIN = {
+  '.github/PULL_REQUEST_TEMPLATE/a.md': '- [ ] tests\n',
+  '.github/PULL_REQUEST_TEMPLATE/b.md': FEATURE,
+};
+
+test('choosing the current template again changes nothing, with no headings or a removed heading', async () => {
+  for (const [files, name, edited] of [[PLAIN, 'a', '- [x] tests\nDone'], [undefined, 'bug', '## Bug\nIt crashes']]) {
+    const g = github({ files });
+    await g.open();
+    await g.tick(name);
+    g.state.body = edited;
+    await g.command(`/pr-template ${name}`);
+    assert.equal(g.state.body, edited);
+    g.state.body = '';
+    await g.command(`/pr-template ${name}`);
+    assert.notEqual(g.state.body, '');
+  }
+});
+
+test('choosing the template a PR was opened with changes nothing', async () => {
+  const body = '## Bug\nIt crashes\n\n## Steps\n1. open';
+  const g = github({ body });
+  await g.open();
+  await g.command('/pr-template bug');
+  assert.equal(g.state.body, body);
+  await g.command('/pr-template feature');
+  assert.ok(g.state.body.startsWith(FEATURE.trimEnd()));
+  assert.ok(g.state.body.endsWith(body));
+});
+
+test('stays silent when the description is a template without headings', async () => {
+  const g = github({ files: PLAIN, body: '- [ ] tests' });
+  await g.open();
+  assert.deepEqual(writes(g.state), []);
+});
+
+test('reads the command from the first line, and leaves the built-in /template alone', async () => {
+  const g = github();
+  await g.command('/template bug');
+  assert.equal(g.state.body, '');
+  await g.command('/pr-template bug\r\nthanks');
+  assert.equal(g.state.body, BUG);
 });
